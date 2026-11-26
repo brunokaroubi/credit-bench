@@ -21,7 +21,7 @@ not just point estimates.
 **All three tuned GBMs beat the default FT-Transformer by 6.4–7.1 AUC points**
 (highly significant). CatBoost vs XGBoost is a statistical tie (Δ 0.0015,
 p=0.39). Full write-up, methodology, per-fold CV, calibration curves, SHAP
-disagreement analysis, and honest caveats:
+disagreement analysis, and caveats:
 
 **→ [results/report.md](results/report.md)**
 
@@ -52,7 +52,7 @@ Three hypotheses going in; here is how each held up on IEEE-CIS Fraud Detection.
 - **Calibration under class imbalance — DL *may* do better: refuted.** The GBMs are better calibrated too — holdout Brier 0.0209 (CatBoost) / 0.0212 (XGBoost) / 0.0213 (LightGBM) vs **0.0265** for FT-Transformer. DL won neither axis here.
 - **Tails / structural features — DL *may* win where device fingerprints or learned card embeddings matter: not tested.** The most plausible place DL could still earn its keep, and the main open question — this benchmark doesn't probe the tail or learned embeddings yet.
 
-Reported as they came out, negative findings included.
+<!-- Reported as they came out, negative findings included. -->
 
 ## Takeaway
 
@@ -76,11 +76,14 @@ Practical guidance for tabular financial data: a well-tuned GBM is the right def
   (which has no DirectML backend) to a custom training loop. Full story and the
   preserved CPU checkpoint caveat are in the report.
 
-**Not done (honest scope / next passes).**
+**Not done**
+<!-- honest scope / next passes) -->
+
 - DL leg was trained on a 100K-tail subsample at default hyperparameters — a
-  full-data, Optuna-tuned DL run is the obvious next step (the report argues it
+  full-data, Optuna-tuned DL run is the obvious next step (it
   is unlikely to close the ~6 AUC-point gap, but it is untested).
-- TabNet / NODE wrappers exist in the interface but were not run.
+- TabNet / NODE wrappers
+  <!-- exist in the interface but were not run. -->
 - A second dataset (Home Credit Default Risk) to test whether the story
   generalizes from fraud to credit scoring.
 
