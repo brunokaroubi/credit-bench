@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-test:
+    name: lint + unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Lint (ruff)
+        run: uvx ruff check .
+
+      - name: Format check (ruff)
+        run: uvx ruff format --check .
+
+      # The unit tests cover src/eval.py (DeLong, midranks), which needs only
+      # numpy/scipy/scikit-learn. Installing them alone keeps CI fast: the full
+      # environment pulls torch, CatBoost and the IEEE-CIS data, none of which
+      # the tests touch.
+      - name: Unit tests (pytest)
+        run: uvx --python 3.11 --with numpy --with scipy --with scikit-learn pytest -q

@@ -12,6 +12,7 @@ Run:
     python -m src.tune                    # tune all three
     python -m src.tune --models xgboost   # single model
 """
+
 from __future__ import annotations
 
 # Same bootstrap thread env as experiment.py — set OMP/MKL caps before
@@ -19,9 +20,11 @@ from __future__ import annotations
 import os as _os
 from pathlib import Path as _Path
 
+
 def _bootstrap_thread_env() -> None:
     try:
         import yaml as _yaml
+
         _cfg = _yaml.safe_load(
             (_Path(__file__).resolve().parents[1] / "configs" / "defaults.yaml").read_text()
         )
@@ -32,12 +35,13 @@ def _bootstrap_thread_env() -> None:
     except Exception:
         pass
 
+
 _bootstrap_thread_env()
 
 import argparse
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 import numpy as np
 import optuna
@@ -97,7 +101,7 @@ def _make_objective(
     y_all,
     time_all,
     cv_cfg,
-    n_threads: Optional[int] = None,
+    n_threads: int | None = None,
 ):
     """Optuna objective closure. Reuses the first CV fold as the tuning fold
     so the tuning protocol matches the eval protocol exactly."""
@@ -111,7 +115,9 @@ def _make_objective(
             )
         )
     )
-    fit_idx, es_idx = split_train_for_early_stopping(fold.train_idx, es_frac=cv_cfg.get("es_frac", 0.1))
+    fit_idx, es_idx = split_train_for_early_stopping(
+        fold.train_idx, es_frac=cv_cfg.get("es_frac", 0.1)
+    )
     X_fit = X_all.iloc[fit_idx]
     y_fit = y_all[fit_idx]
     X_es = X_all.iloc[es_idx]
@@ -148,8 +154,12 @@ def run(models: list[str], n_trials: int, seed: int) -> dict:
             raise ValueError(f"Unknown model: {name}. Choose from {list(MODEL_REGISTRY)}.")
         print(f"\n=== Tuning {name} ({n_trials} trials) ===")
         sampler = optuna.samplers.TPESampler(seed=seed)
-        study = optuna.create_study(direction="maximize", sampler=sampler, study_name=f"tune-{name}")
-        objective = _make_objective(name, cat_cols, X_all, y_all, time_all, cfg["cv"], n_threads=n_threads)
+        study = optuna.create_study(
+            direction="maximize", sampler=sampler, study_name=f"tune-{name}"
+        )
+        objective = _make_objective(
+            name, cat_cols, X_all, y_all, time_all, cfg["cv"], n_threads=n_threads
+        )
         study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
         print(f"  best PR-AUC on tuning fold: {study.best_value:.4f}")
         print(f"  best params: {study.best_params}")
@@ -164,8 +174,9 @@ def run(models: list[str], n_trials: int, seed: int) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--models", nargs="+", default=list(MODEL_REGISTRY.keys()))
-    parser.add_argument("--n-trials", type=int, default=None,
-                        help="Override configs/defaults.yaml tuning.n_trials")
+    parser.add_argument(
+        "--n-trials", type=int, default=None, help="Override configs/defaults.yaml tuning.n_trials"
+    )
     parser.add_argument("--seed", type=int, default=None)
     args = parser.parse_args()
 

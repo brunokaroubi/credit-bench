@@ -13,12 +13,11 @@ Run:
     python -m src.analysis                    # all pairs, default subsample
     python -m src.analysis --subsample 5000   # smaller subsample
 """
+
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
-from typing import Dict, Tuple
 
 import numpy as np
 import pandas as pd
@@ -36,6 +35,7 @@ RESULTS_DIR.mkdir(exist_ok=True)
 
 # ---------- SHAP computation per model ----------
 
+
 def _shap_values(model, model_name: str, X: pd.DataFrame, cat_cols: list[str]) -> np.ndarray:
     """Return per-row SHAP values, shape (n_rows, n_features).
     Delegates to each library's fastest path. Uses _apply_category so the
@@ -44,6 +44,7 @@ def _shap_values(model, model_name: str, X: pd.DataFrame, cat_cols: list[str]) -
     learned)."""
     if model_name == "lightgbm":
         from src.models.gbm import _apply_category
+
         Xp = _apply_category(X, model._Xt_ref, cat_cols)
         contrib = model.model.predict(
             Xp, pred_contrib=True, num_iteration=model.model.best_iteration
@@ -53,6 +54,7 @@ def _shap_values(model, model_name: str, X: pd.DataFrame, cat_cols: list[str]) -
 
     if model_name == "xgboost":
         from src.models.gbm import _apply_category
+
         Xp = _apply_category(X, model._Xt_ref, cat_cols)
         dm = model.xgb.DMatrix(Xp, enable_categorical=True)
         contrib = model.model.predict(dm, pred_contribs=True)
@@ -76,7 +78,10 @@ def _shap_values(model, model_name: str, X: pd.DataFrame, cat_cols: list[str]) -
 
 # ---------- Global feature importance ----------
 
-def global_importance(shap_vals: np.ndarray, feature_names: list[str], top_k: int = 30) -> pd.DataFrame:
+
+def global_importance(
+    shap_vals: np.ndarray, feature_names: list[str], top_k: int = 30
+) -> pd.DataFrame:
     mean_abs = np.abs(shap_vals).mean(axis=0)
     df = pd.DataFrame({"feature": feature_names, "mean_abs_shap": mean_abs})
     df = df.sort_values("mean_abs_shap", ascending=False).reset_index(drop=True)
@@ -86,9 +91,8 @@ def global_importance(shap_vals: np.ndarray, feature_names: list[str], top_k: in
 
 # ---------- Cross-model row-level disagreement ----------
 
-def top_disagreement_rows(
-    holdout_scores: Dict[str, np.ndarray], top_k: int = 50
-) -> pd.DataFrame:
+
+def top_disagreement_rows(holdout_scores: dict[str, np.ndarray], top_k: int = 50) -> pd.DataFrame:
     """Rank holdout rows by the maximum pairwise |p_a - p_b|.
     Returns a DataFrame with per-model scores + max_gap."""
     names = list(holdout_scores.keys())
@@ -105,24 +109,29 @@ def top_disagreement_rows(
 
 
 def per_feature_shap_delta(
-    shap_by_model: Dict[str, np.ndarray], feature_names: list[str], top_k: int = 30
-) -> Dict[Tuple[str, str], pd.DataFrame]:
+    shap_by_model: dict[str, np.ndarray], feature_names: list[str], top_k: int = 30
+) -> dict[tuple[str, str], pd.DataFrame]:
     """For each pair of models, per-feature mean absolute difference in SHAP
     attribution. Highlights features where the models 'explain' predictions
     with different mechanisms."""
     names = list(shap_by_model.keys())
-    out: Dict[Tuple[str, str], pd.DataFrame] = {}
+    out: dict[tuple[str, str], pd.DataFrame] = {}
     for i, a in enumerate(names):
         for b in names[i + 1 :]:
             delta = np.abs(shap_by_model[a] - shap_by_model[b]).mean(axis=0)
             df = pd.DataFrame({"feature": feature_names, "mean_abs_shap_delta": delta})
-            df = df.sort_values("mean_abs_shap_delta", ascending=False).head(top_k).reset_index(drop=True)
+            df = (
+                df.sort_values("mean_abs_shap_delta", ascending=False)
+                .head(top_k)
+                .reset_index(drop=True)
+            )
             df["rank"] = df.index + 1
             out[(a, b)] = df
     return out
 
 
 # ---------- Driver ----------
+
 
 def run(subsample: int, seed: int) -> None:
     cfg = yaml.safe_load(CONFIG_PATH.read_text())
@@ -144,7 +153,6 @@ def run(subsample: int, seed: int) -> None:
     X_es = X_all.iloc[es_idx]
     y_es = y_all[es_idx]
     X_te = X_all.iloc[holdout_idx]
-    y_te = y_all[holdout_idx]
 
     # Deterministic subsample of the holdout for SHAP.
     rng = np.random.default_rng(seed)
@@ -155,16 +163,16 @@ def run(subsample: int, seed: int) -> None:
         sub_idx = np.arange(len(X_te))
     X_sub = X_te.iloc[sub_idx].reset_index(drop=True)
 
-    shap_by_model: Dict[str, np.ndarray] = {}
-    holdout_scores_on_sub: Dict[str, np.ndarray] = {}
-    global_imp: Dict[str, pd.DataFrame] = {}
+    shap_by_model: dict[str, np.ndarray] = {}
+    holdout_scores_on_sub: dict[str, np.ndarray] = {}
+    global_imp: dict[str, pd.DataFrame] = {}
 
     models = _build_models(cat_cols, model_cfg)
     for name, model in models.items():
         print(f"\n=== {name}: refit + SHAP on {len(X_sub):,}-row subsample ===")
         model.fit(X_fit, y_fit, X_es, y_es)
         holdout_scores_on_sub[name] = np.asarray(model.predict_proba(X_sub))
-        print(f"  computing SHAP ...", flush=True)
+        print("  computing SHAP ...", flush=True)
         shap_vals = _shap_values(model, name, X_sub, cat_cols)
         shap_by_model[name] = shap_vals
         gi = global_importance(shap_vals, feature_names, top_k=30)
@@ -175,7 +183,9 @@ def run(subsample: int, seed: int) -> None:
     # Row-level disagreement (on the subsample)
     dis = top_disagreement_rows(holdout_scores_on_sub, top_k=50)
     dis.to_csv(RESULTS_DIR / "disagreement_rows.csv", index=False)
-    print(f"\nWrote results/disagreement_rows.csv (max gap seen: {dis['max_pairwise_gap'].iloc[0]:.3f})")
+    print(
+        f"\nWrote results/disagreement_rows.csv (max gap seen: {dis['max_pairwise_gap'].iloc[0]:.3f})"
+    )
 
     # Per-feature SHAP disagreement between model pairs
     per_pair = per_feature_shap_delta(shap_by_model, feature_names, top_k=30)

@@ -11,6 +11,7 @@ Run:
     python -m src.experiment --models ft_transformer --subsample 100000
     python -m src.experiment --holdout-only         # skip CV loop
 """
+
 from __future__ import annotations
 
 # Set OMP/MKL thread caps BEFORE importing numpy/torch/xgboost/lightgbm so their
@@ -20,9 +21,11 @@ from __future__ import annotations
 import os as _os
 from pathlib import Path as _Path
 
+
 def _bootstrap_thread_env() -> None:
     try:
         import yaml as _yaml
+
         _cfg = _yaml.safe_load(
             (_Path(__file__).resolve().parents[1] / "configs" / "defaults.yaml").read_text()
         )
@@ -33,20 +36,20 @@ def _bootstrap_thread_env() -> None:
     except Exception:
         pass
 
+
 _bootstrap_thread_env()
 
 import argparse
 import json
 import time
 from pathlib import Path
-from typing import Dict, Optional
 
 import numpy as np
 import pandas as pd
 import yaml
 from sklearn.metrics import average_precision_score
 
-from src.cv import expanding_time_folds, holdout_split, split_train_for_early_stopping
+from src.cv import expanding_folds_from_index, holdout_split, split_train_for_early_stopping
 from src.data import existing_categorical, load_train, to_pandas_features
 from src.eval import (
     block_bootstrap_paired_delta_ci,
@@ -67,13 +70,17 @@ def _build_models(
     model_names: list[str],
     cat_cols,
     model_cfg: dict,
-    n_threads: Optional[int] = None,
+    n_threads: int | None = None,
 ) -> dict:
     reg = registry()
     out = {}
     for name in model_names:
         if name not in reg:
-            hint = " (install torch + pytorch-tabular)" if name in {"ft_transformer", "tabnet", "node"} else ""
+            hint = (
+                " (install torch + pytorch-tabular)"
+                if name in {"ft_transformer", "tabnet", "node"}
+                else ""
+            )
             raise ValueError(f"Unknown model '{name}'{hint}. Available: {list(reg)}")
         params = model_cfg.get(name)
         out[name] = reg[name](cat_cols, params, n_threads=n_threads)
@@ -102,6 +109,7 @@ def _subsample_indices(cv_idx: np.ndarray, subsample: int | None) -> np.ndarray:
 
 
 # ---------- Idempotent result merging ----------
+
 
 def _merge_holdout_scores(y_te: np.ndarray, new_scores: dict[str, np.ndarray]) -> dict:
     """Update results/holdout_scores.npz: keep existing model columns, overwrite
@@ -157,6 +165,7 @@ def _merge_wide_csv(path: Path, new_rows: dict[str, dict]) -> pd.DataFrame:
 
 # ---------- Downstream tables (recomputed over union of models) ----------
 
+
 def _recompute_pair_tables(y_te: np.ndarray, all_scores: dict[str, np.ndarray], boot_cfg: dict):
     single = {name: delong_auc_ci(y_te, s) for name, s in all_scores.items()}
     single_df = pd.DataFrame(single).T
@@ -200,6 +209,7 @@ def _merge_calibration_json(new_calib: dict) -> dict:
 
 # ---------- Main ----------
 
+
 def run(models_to_run: list[str], subsample: int | None, holdout_only: bool) -> None:
     cfg = yaml.safe_load(CONFIG_PATH.read_text())
     cv_cfg = cfg["cv"]
@@ -213,6 +223,7 @@ def run(models_to_run: list[str], subsample: int | None, holdout_only: bool) -> 
         # torch interop must be set BEFORE any torch op; do it once here.
         try:
             import torch
+
             torch.set_num_threads(n_threads)
             try:
                 torch.set_num_interop_threads(n_threads)
@@ -247,17 +258,14 @@ def run(models_to_run: list[str], subsample: int | None, holdout_only: bool) -> 
     # -------------------- Cross-validation --------------------
     if not holdout_only:
         fold_rows = []
-        # Re-derive folds on the (possibly subsampled) cv_idx by mimicking the
-        # cv module's logic on this index sequence directly.
-        n_cv = len(cv_idx)
-        total_blocks = cv_cfg["n_folds"] + 1
-        block_size = n_cv // total_blocks
-        min_train_size = int(n_cv * cv_cfg["min_train_frac"])
-        for k in range(cv_cfg["n_folds"]):
-            train_end = max(block_size * (k + 1), min_train_size)
-            val_end = block_size * (k + 2) if k < cv_cfg["n_folds"] - 1 else n_cv
-            train_idx = cv_idx[:train_end]
-            val_idx = cv_idx[train_end:val_end]
+        # Folds on the (possibly subsampled) cv_idx, using the same function
+        # that tune.py's folds go through, so tuning and evaluation share one
+        # definition of the temporal split.
+        folds = expanding_folds_from_index(
+            cv_idx, n_folds=cv_cfg["n_folds"], min_train_frac=cv_cfg["min_train_frac"]
+        )
+        for fold in folds:
+            k, train_idx, val_idx = fold.fold, fold.train_idx, fold.val_idx
 
             fit_idx, es_idx = split_train_for_early_stopping(train_idx, es_frac=es_frac)
             X_fit, y_fit = X_all.iloc[fit_idx], y_all[fit_idx]
@@ -266,7 +274,9 @@ def run(models_to_run: list[str], subsample: int | None, holdout_only: bool) -> 
             print(
                 f"\n=== Fold {k}: fit={len(fit_idx):,}  es={len(es_idx):,}  val={len(val_idx):,} ==="
             )
-            for name, model in _build_models(models_to_run, cat_cols, model_cfg, n_threads=n_threads).items():
+            for name, model in _build_models(
+                models_to_run, cat_cols, model_cfg, n_threads=n_threads
+            ).items():
                 print(f"  fitting {name} ...", flush=True)
                 t0 = time.perf_counter()
                 model.fit(X_fit, y_fit, X_es, y_es)
@@ -292,10 +302,12 @@ def run(models_to_run: list[str], subsample: int | None, holdout_only: bool) -> 
     X_es, y_es = X_all.iloc[es_idx], y_all[es_idx]
     X_te, y_te = X_all.iloc[holdout_idx], y_all[holdout_idx]
 
-    new_holdout_scores: Dict[str, np.ndarray] = {}
-    new_holdout_metrics: Dict[str, dict] = {}
-    new_calib: Dict[str, dict] = {}
-    for name, model in _build_models(models_to_run, cat_cols, model_cfg, n_threads=n_threads).items():
+    new_holdout_scores: dict[str, np.ndarray] = {}
+    new_holdout_metrics: dict[str, dict] = {}
+    new_calib: dict[str, dict] = {}
+    for name, model in _build_models(
+        models_to_run, cat_cols, model_cfg, n_threads=n_threads
+    ).items():
         print(f"  fitting {name} on all pre-holdout data ...", flush=True)
         model.fit(X_fit, y_fit, X_es, y_es)
         scores = np.asarray(model.predict_proba(X_te))
@@ -317,11 +329,15 @@ def run(models_to_run: list[str], subsample: int | None, holdout_only: bool) -> 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--models", nargs="+", default=None,
+        "--models",
+        nargs="+",
+        default=None,
         help="Models to run this pass. Defaults to configs/defaults.yaml models_to_run or all.",
     )
     parser.add_argument(
-        "--subsample", type=int, default=None,
+        "--subsample",
+        type=int,
+        default=None,
         help="Cap pre-holdout rows to the last N (tail). Holdout untouched.",
     )
     parser.add_argument("--holdout-only", action="store_true", help="Skip the CV loop.")

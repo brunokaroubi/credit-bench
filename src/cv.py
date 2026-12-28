@@ -1,5 +1,5 @@
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Iterator, Tuple
 
 import numpy as np
 
@@ -13,7 +13,7 @@ class TemporalFold:
 
 def split_train_for_early_stopping(
     train_idx: np.ndarray, es_frac: float = 0.1
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Carve the tail of a temporally ordered training block off as an
     early-stopping slice. Returns (fit_idx, es_idx) with es_idx being the
     last es_frac fraction of train_idx.
@@ -28,11 +28,37 @@ def split_train_for_early_stopping(
     return train_idx[:-n_es], train_idx[-n_es:]
 
 
-def holdout_split(time_col: np.ndarray, holdout_frac: float = 0.2) -> Tuple[np.ndarray, np.ndarray]:
+def holdout_split(time_col: np.ndarray, holdout_frac: float = 0.2) -> tuple[np.ndarray, np.ndarray]:
     """Return (cv_indices, holdout_indices) sorted by time_col ascending."""
     order = np.argsort(time_col, kind="mergesort")
     cv_end = int(len(order) * (1.0 - holdout_frac))
     return order[:cv_end], order[cv_end:]
+
+
+def expanding_folds_from_index(
+    cv_idx: np.ndarray,
+    n_folds: int = 5,
+    min_train_frac: float = 0.2,
+) -> Iterator[TemporalFold]:
+    """Expanding-window folds over an already time-ordered index array.
+
+    Split cv_idx into n_folds+1 equal time-ordered blocks: fold k trains on
+    blocks [0..k] and validates on block k+1. Used directly when cv_idx has been
+    subsampled (experiment.py --subsample), and by expanding_time_folds.
+    """
+    n_cv = len(cv_idx)
+    total_blocks = n_folds + 1
+    block_size = n_cv // total_blocks
+
+    min_train_size = int(n_cv * min_train_frac)
+    for k in range(n_folds):
+        train_end = max(block_size * (k + 1), min_train_size)
+        val_end = block_size * (k + 2) if k < n_folds - 1 else n_cv
+        yield TemporalFold(
+            fold=k,
+            train_idx=cv_idx[:train_end],
+            val_idx=cv_idx[train_end:val_end],
+        )
 
 
 def expanding_time_folds(
@@ -47,16 +73,4 @@ def expanding_time_folds(
     fold k trains on blocks [0..k] and validates on block k+1.
     """
     cv_idx, _ = holdout_split(time_col, holdout_frac)
-    n_cv = len(cv_idx)
-    total_blocks = n_folds + 1
-    block_size = n_cv // total_blocks
-
-    min_train_size = int(n_cv * min_train_frac)
-    for k in range(n_folds):
-        train_end = max(block_size * (k + 1), min_train_size)
-        val_end = block_size * (k + 2) if k < n_folds - 1 else n_cv
-        yield TemporalFold(
-            fold=k,
-            train_idx=cv_idx[:train_end],
-            val_idx=cv_idx[train_end:val_end],
-        )
+    yield from expanding_folds_from_index(cv_idx, n_folds, min_train_frac)

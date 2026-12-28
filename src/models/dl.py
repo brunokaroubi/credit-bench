@@ -8,17 +8,18 @@ registry and call the same three methods.
 CPU-only defaults. Phase 3 (GPU) will patch the Trainer to point at a
 DirectML/ROCm device.
 """
+
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
 
 from src.models.gbm import TabularModel
 
-
 # ---------- Shared categorical prep ----------
+
 
 def _prep_dl(X: pd.DataFrame, cat_cols: Sequence[str]) -> pd.DataFrame:
     """String-encode categoricals with NaN sentinel. pytorch-tabular's
@@ -38,6 +39,7 @@ def _split_columns(X: pd.DataFrame, cat_cols: Sequence[str]) -> tuple[list[str],
     conts = [c for c in X.columns if c not in cats]
     return cats, conts
 
+
 def _impute_continuous(X: pd.DataFrame, conts: Sequence[str], medians: dict) -> pd.DataFrame:
     X = X.copy()
     for c in conts:
@@ -48,6 +50,7 @@ def _impute_continuous(X: pd.DataFrame, conts: Sequence[str], medians: dict) -> 
 
 # ---------- Base wrapper ----------
 
+
 class _PytorchTabularWrap(TabularModel):
     """Concrete subclasses set self._make_model_config(cats, conts)."""
 
@@ -57,9 +60,9 @@ class _PytorchTabularWrap(TabularModel):
     def __init__(
         self,
         cat_cols: Sequence[str],
-        params: Optional[dict] = None,
-        trainer_params: Optional[dict] = None,
-        n_threads: Optional[int] = None,
+        params: dict | None = None,
+        trainer_params: dict | None = None,
+        n_threads: int | None = None,
     ):
         self.cat_cols = list(cat_cols)
         self.user_params = dict(params) if params else {}
@@ -88,7 +91,6 @@ class _PytorchTabularWrap(TabularModel):
 
     def fit(self, X_train, y_train, X_val=None, y_val=None):
         import torch
-
         from pytorch_tabular import TabularModel as PTTabular
         from pytorch_tabular.config import (
             DataConfig,
@@ -112,8 +114,7 @@ class _PytorchTabularWrap(TabularModel):
         # producing NaN outputs. Impute with training medians (reused for
         # val/holdout via self._cont_medians -> no leakage).
         self._cont_medians = {
-            c: (m if pd.notna(m) else 0.0)
-            for c, m in Xt[conts].median().to_dict().items()
+            c: (m if pd.notna(m) else 0.0) for c, m in Xt[conts].median().to_dict().items()
         }
         Xt = _impute_continuous(Xt, conts, self._cont_medians)
 
@@ -164,11 +165,13 @@ class _PytorchTabularWrap(TabularModel):
 
 # ---------- Concrete wrappers ----------
 
+
 class FTTransformerWrap(_PytorchTabularWrap):
     name = "ft_transformer"
 
     def _make_model_config(self, cats, conts):
         from pytorch_tabular.models import FTTransformerConfig
+
         params = {
             "task": "classification",
             "input_embed_dim": 32,
@@ -191,6 +194,7 @@ class TabNetWrap(_PytorchTabularWrap):
 
     def _make_model_config(self, cats, conts):
         from pytorch_tabular.models import TabNetModelConfig
+
         params = {
             "task": "classification",
             "n_d": 16,
@@ -214,6 +218,7 @@ class NodeWrap(_PytorchTabularWrap):
 
     def _make_model_config(self, cats, conts):
         from pytorch_tabular.models import NodeConfig
+
         # Conservative defaults: NODE is memory-hungry. 256/depth=4 fits
         # comfortably on IEEE-CIS on CPU without OOM.
         params = {

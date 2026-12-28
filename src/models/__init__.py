@@ -9,6 +9,7 @@ __all__ = ["LGBMWrap", "XGBWrap", "CatWrap", "TabularModel"]
 FTTransformerWrap = None
 try:
     from src.models.dl_rtdl import FTTransformerWrap as _FTTransformerRtdl  # noqa
+
     FTTransformerWrap = _FTTransformerRtdl
     __all__.append("FTTransformerWrap")
     RTDL_AVAILABLE = True
@@ -19,8 +20,10 @@ except ImportError:
 # non-Lightning reference implementations at time of writing).
 try:
     from src.models.dl import NodeWrap, TabNetWrap  # noqa
+
     if FTTransformerWrap is None:
         from src.models.dl import FTTransformerWrap as _FTTransformerPT  # noqa
+
         FTTransformerWrap = _FTTransformerPT
         __all__.append("FTTransformerWrap")
     __all__ += ["TabNetWrap", "NodeWrap"]

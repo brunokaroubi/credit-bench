@@ -3,6 +3,7 @@
 Run with:
     python -m pytest tests/ -q
 """
+
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
