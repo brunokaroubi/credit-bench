@@ -3,7 +3,8 @@
 Everything here is model-agnostic: input is (y_true, y_score) with y_score being
 the positive-class probability.
 """
-from typing import Callable, Optional
+
+from collections.abc import Callable
 
 import numpy as np
 from scipy import stats
@@ -14,8 +15,8 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
-
 # ---------- basic point metrics ----------
+
 
 def core_metrics(y_true: np.ndarray, y_score: np.ndarray) -> dict:
     return {
@@ -35,6 +36,7 @@ def calibration_summary(y_true: np.ndarray, y_score: np.ndarray, n_bins: int = 2
 
 
 # ---------- DeLong (Sun & Xu 2014, O(N log N) via midrank) ----------
+
 
 def _midrank(x: np.ndarray) -> np.ndarray:
     """Fractional midrank of x; ties get the mean of their positions (1-indexed)."""
@@ -118,6 +120,7 @@ def delong_paired_auc_diff_ci(
 
 
 # ---------- block bootstrap (assumes inputs ordered in time) ----------
+
 
 def _block_bootstrap_index(n: int, block_size: int, rng: np.random.Generator) -> np.ndarray:
     n_blocks = int(np.ceil(n / block_size))

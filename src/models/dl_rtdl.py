@@ -14,11 +14,12 @@ Device resolution: DirectML first (any DX12 GPU on Windows), then CPU. The
 whole training + inference happens on the resolved device — no CPU/GPU
 juggling within an epoch.
 """
+
 from __future__ import annotations
 
 import gc
 import time
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -63,7 +64,7 @@ class _CategoryEncoder:
         self.maps: dict[str, dict] = {}
         self.cardinalities: dict[str, int] = {}
 
-    def fit(self, X: pd.DataFrame) -> "_CategoryEncoder":
+    def fit(self, X: pd.DataFrame) -> _CategoryEncoder:
         self.present = [c for c in self.cols if c in X.columns]
         for c in self.present:
             s = X[c].fillna("__NA__").astype(str)
@@ -97,7 +98,7 @@ class _NumericScaler:
         self.means: np.ndarray | None = None
         self.stds: np.ndarray | None = None
 
-    def fit(self, X: pd.DataFrame) -> "_NumericScaler":
+    def fit(self, X: pd.DataFrame) -> _NumericScaler:
         self.present = [c for c in self.cols if c in X.columns]
         arr = X[self.present].to_numpy(dtype=np.float32)
         self.means = np.nanmean(arr, axis=0).astype(np.float32)
@@ -131,15 +132,21 @@ class FTTransformerWrap(TabularModel):
     name = "ft_transformer"
 
     _TRAIN_KEYS = {
-        "batch_size", "max_epochs", "lr", "weight_decay", "es_patience",
-        "device", "eval_batch_size", "seed",
+        "batch_size",
+        "max_epochs",
+        "lr",
+        "weight_decay",
+        "es_patience",
+        "device",
+        "eval_batch_size",
+        "seed",
     }
 
     def __init__(
         self,
         cat_cols: Sequence[str],
-        params: Optional[dict] = None,
-        n_threads: Optional[int] = None,
+        params: dict | None = None,
+        n_threads: int | None = None,
     ):
         from rtdl_revisiting_models import FTTransformer
 
@@ -184,7 +191,7 @@ class FTTransformerWrap(TabularModel):
         self.num_scaler: _NumericScaler | None = None
 
     # ---- helpers ----
-    def _prep_arrays(self, X: pd.DataFrame, y: Optional[np.ndarray] = None):
+    def _prep_arrays(self, X: pd.DataFrame, y: np.ndarray | None = None):
         X_num = self.num_scaler.transform(X)
         X_cat = self.cat_enc.transform(X)
         if y is not None:
@@ -201,8 +208,8 @@ class FTTransformerWrap(TabularModel):
         cat_ok = self.cat_enc.get_cardinalities() != []
         with torch.no_grad():
             for start in range(0, n, bs):
-                xn = X_num_t[start:start + bs]
-                xc = X_cat_t[start:start + bs] if cat_ok else None
+                xn = X_num_t[start : start + bs]
+                xc = X_cat_t[start : start + bs] if cat_ok else None
                 y = self.model(xn, xc).squeeze(-1)
                 outs.append(y)
         return torch.cat(outs)
@@ -281,7 +288,7 @@ class FTTransformerWrap(TabularModel):
             n_batches = 0
             t0 = time.perf_counter()
             for start in range(0, n_train, bs):
-                idx = perm[start:start + bs]
+                idx = perm[start : start + bs]
                 xn = X_num_tr_t.index_select(0, idx)
                 xc = X_cat_tr_t.index_select(0, idx) if cat_ok else None
                 yy = y_tr_t.index_select(0, idx)
@@ -315,7 +322,9 @@ class FTTransformerWrap(TabularModel):
                 )
                 if val_loss < best_val_loss - 1e-5:
                     best_val_loss = val_loss
-                    best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                    best_state = {
+                        k: v.detach().cpu().clone() for k, v in model.state_dict().items()
+                    }
                     patience = 0
                 else:
                     patience += 1
@@ -323,7 +332,10 @@ class FTTransformerWrap(TabularModel):
                         print(f"    early stopping at epoch {epoch}")
                         break
             else:
-                print(f"    epoch {epoch:2d}: train_loss={train_loss:.4f}  time={epoch_time:.1f}s", flush=True)
+                print(
+                    f"    epoch {epoch:2d}: train_loss={train_loss:.4f}  time={epoch_time:.1f}s",
+                    flush=True,
+                )
 
         if best_state is not None:
             model.load_state_dict({k: v.to(device) for k, v in best_state.items()})

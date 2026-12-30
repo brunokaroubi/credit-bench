@@ -6,7 +6,8 @@ Each wrapper:
 - fits with early stopping on the validation set if provided
 - returns positive-class probabilities from predict_proba(X)
 """
-from typing import Optional, Sequence
+
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -19,8 +20,8 @@ class TabularModel:
         self,
         X_train: pd.DataFrame,
         y_train: np.ndarray,
-        X_val: Optional[pd.DataFrame] = None,
-        y_val: Optional[np.ndarray] = None,
+        X_val: pd.DataFrame | None = None,
+        y_val: np.ndarray | None = None,
     ) -> "TabularModel":
         raise NotImplementedError
 
@@ -78,8 +79,8 @@ class LGBMWrap(TabularModel):
     def __init__(
         self,
         cat_cols: Sequence[str],
-        params: Optional[dict] = None,
-        n_threads: Optional[int] = None,
+        params: dict | None = None,
+        n_threads: int | None = None,
     ):
         import lightgbm as lgb
 
@@ -130,8 +131,8 @@ class XGBWrap(TabularModel):
     def __init__(
         self,
         cat_cols: Sequence[str],
-        params: Optional[dict] = None,
-        n_threads: Optional[int] = None,
+        params: dict | None = None,
+        n_threads: int | None = None,
     ):
         import xgboost as xgb
 
@@ -186,8 +187,8 @@ class CatWrap(TabularModel):
     def __init__(
         self,
         cat_cols: Sequence[str],
-        params: Optional[dict] = None,
-        n_threads: Optional[int] = None,
+        params: dict | None = None,
+        n_threads: int | None = None,
     ):
         import catboost as cb
 

@@ -44,3 +44,27 @@ explicit = true
 
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
+
+# Lint/format: run with `uvx ruff check .` and `uvx ruff format .`
+# (uvx runs ruff in a throwaway env, so it is not a project dependency).
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["results", "data"]
+
+[tool.ruff.lint]
+# pyflakes (F), pycodestyle (E/W), isort (I), bugbear (B), pyupgrade (UP).
+select = ["E", "W", "F", "I", "B", "UP"]
+# E501: line length is handled by the formatter.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# These modules set OMP/MKL thread caps from the config BEFORE importing
+# numpy/torch/xgboost/lightgbm, so their imports intentionally follow code.
+"src/experiment.py" = ["E402"]
+"src/tune.py" = ["E402"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

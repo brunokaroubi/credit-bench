@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Tuple
 
 import numpy as np
 import pandas as pd
@@ -11,11 +10,19 @@ RAW_DIR = Path(__file__).resolve().parents[1] / "data" / "raw"
 # id_12..id_38 are categorical; id_01..id_11 are numeric.
 CATEGORICAL_COLS = [
     "ProductCD",
-    "card1", "card2", "card3", "card4", "card5", "card6",
-    "addr1", "addr2",
-    "P_emaildomain", "R_emaildomain",
+    "card1",
+    "card2",
+    "card3",
+    "card4",
+    "card5",
+    "card6",
+    "addr1",
+    "addr2",
+    "P_emaildomain",
+    "R_emaildomain",
     *[f"M{i}" for i in range(1, 10)],
-    "DeviceType", "DeviceInfo",
+    "DeviceType",
+    "DeviceInfo",
     *[f"id_{i:02d}" for i in range(12, 39)],
 ]
 
@@ -41,7 +48,7 @@ def load_test(raw_dir: Path = RAW_DIR) -> pl.DataFrame:
     return _load_pair(raw_dir / "test_transaction.csv", raw_dir / "test_identity.csv")
 
 
-def to_pandas_features(df: pl.DataFrame) -> Tuple[pd.DataFrame, np.ndarray | None, np.ndarray]:
+def to_pandas_features(df: pl.DataFrame) -> tuple[pd.DataFrame, np.ndarray | None, np.ndarray]:
     """Return (X, y_or_None, time). Drops target and ID from X. Keeps NaNs as NaN."""
     pdf = df.to_pandas()
     y = pdf[TARGET].to_numpy().astype(np.int8) if TARGET in pdf.columns else None

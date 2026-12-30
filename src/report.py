@@ -6,6 +6,7 @@ top-SHAP features per model.
 Run:
     python -m src.report
 """
+
 from __future__ import annotations
 
 import argparse
@@ -13,7 +14,6 @@ import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
@@ -36,11 +36,14 @@ def _load_optional_json(path: Path):
 
 # ---------- Plots ----------
 
+
 def _plot_reliability(calib: dict, out_path: Path) -> None:
     fig, ax = plt.subplots(figsize=(5.5, 5.5))
     ax.plot([0, 1], [0, 1], "--", color="gray", label="perfect calibration")
     for name, c in calib.items():
-        ax.plot(c["prob_pred"], c["prob_true"], marker="o", label=f"{name} (Brier={c['brier']:.4f})")
+        ax.plot(
+            c["prob_pred"], c["prob_true"], marker="o", label=f"{name} (Brier={c['brier']:.4f})"
+        )
     ax.set_xlabel("Predicted probability")
     ax.set_ylabel("Empirical fraud rate")
     ax.set_title("Reliability curves (holdout)")
@@ -70,7 +73,7 @@ def _plot_top_shap(shap_dfs: dict[str, pd.DataFrame], out_path: Path, top_k: int
     fig, axes = plt.subplots(1, len(shap_dfs), figsize=(5 * len(shap_dfs), 6), sharey=False)
     if len(shap_dfs) == 1:
         axes = [axes]
-    for ax, (name, df) in zip(axes, shap_dfs.items()):
+    for ax, (name, df) in zip(axes, shap_dfs.items(), strict=True):
         d = df.head(top_k).iloc[::-1]  # reverse so highest is at top
         ax.barh(d["feature"], d["mean_abs_shap"])
         ax.set_title(name)
@@ -83,11 +86,13 @@ def _plot_top_shap(shap_dfs: dict[str, pd.DataFrame], out_path: Path, top_k: int
 
 # ---------- Markdown assembly ----------
 
+
 def _headline_table(single: pd.DataFrame, holdout_metrics: pd.DataFrame) -> str:
-    lines = ["| Model | AUC (95% CI, DeLong) | PR-AUC | Brier |",
-             "| --- | --- | --- | --- |"]
+    lines = ["| Model | AUC (95% CI, DeLong) | PR-AUC | Brier |", "| --- | --- | --- | --- |"]
     for model, row in single.iterrows():
-        pr = holdout_metrics.loc[model, "pr_auc"] if model in holdout_metrics.index else float("nan")
+        pr = (
+            holdout_metrics.loc[model, "pr_auc"] if model in holdout_metrics.index else float("nan")
+        )
         br = holdout_metrics.loc[model, "brier"] if model in holdout_metrics.index else float("nan")
         lines.append(
             f"| {model} | {_fmt_ci(row['auc'], row['ci_lower'], row['ci_upper'])} "
@@ -97,8 +102,10 @@ def _headline_table(single: pd.DataFrame, holdout_metrics: pd.DataFrame) -> str:
 
 
 def _pair_table(pair_auc: pd.DataFrame, pair_pr: pd.DataFrame | None) -> str:
-    lines = ["| Model A | Model B | ΔAUC (DeLong 95% CI, p) | ΔPR-AUC (block-bootstrap 95% CI) |",
-             "| --- | --- | --- | --- |"]
+    lines = [
+        "| Model A | Model B | ΔAUC (DeLong 95% CI, p) | ΔPR-AUC (block-bootstrap 95% CI) |",
+        "| --- | --- | --- | --- |",
+    ]
     pr_lookup = {}
     if pair_pr is not None:
         for _, r in pair_pr.iterrows():
@@ -260,7 +267,7 @@ def build_report() -> str:
         "obvious CPU parallelization confound, but the GBM-vs-DL "
         "wall-clock comparison spans two different compute backends (CPU "
         "for GBMs, DML GPU for FT-Transformer) and is not meant to be "
-        "read as \"GBMs are Nx faster.\"\n"
+        'read as "GBMs are Nx faster."\n'
     )
 
     md.append("---\n")
